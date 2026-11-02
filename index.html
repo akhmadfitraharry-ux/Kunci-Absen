@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pembuat Kunci Absen Sekolah (PRIBADI)</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:16px;}
+.box{max-width:640px;margin:0 auto;background:#161b22;border-radius:14px;padding:20px;}
+h1{font-size:20px;margin:0 0 4px} p.s{color:#8b949e;font-size:13px;margin:0 0 16px}
+label{display:block;font-size:12.5px;font-weight:700;color:#8b949e;margin:12px 0 6px}
+input,select,textarea{width:100%;box-sizing:border-box;padding:11px;border-radius:9px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:15px}
+button{padding:11px 16px;border:0;border-radius:9px;background:#1f6feb;color:#fff;font-weight:700;font-size:14px;cursor:pointer;margin:8px 8px 0 0}
+button.g{background:#444} .out{word-break:break-all;font-family:monospace;font-size:13px;background:#0d1117;padding:12px;border-radius:9px;margin-top:12px;border:1px solid #30363d}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px} td,th{border-bottom:1px solid #30363d;padding:6px;text-align:left;vertical-align:top} .warn{color:#f0883e;font-size:12.5px}
+</style></head><body><div class="box">
+<h1>Pembuat Kunci Aktivasi</h1>
+<p class="s">PRIBADI. Jangan upload file ini ke GitHub atau kirim ke pembeli. Buka langsung dari HP/komputer Anda.</p>
+<label>Kode Permintaan dari pembeli</label>
+<input id="kode" placeholder="contoh: K7M2-QX4P" autocapitalize="characters">
+<label>Nama pembeli (catatan untuk riwayat)</label>
+<input id="nama" placeholder="contoh: SDN 1 Contoh">
+<label>Masa berlaku</label>
+<select id="masa"><option value="T1">Gratis 1 bulan (percobaan, 1 kali)</option><option value="M1">1 bulan - Rp20.000</option><option value="M6">6 bulan - Rp80.000</option><option value="Y1">1 tahun - Rp150.000</option><option value="0">Selamanya (khusus/hadiah)</option></select>
+<button id="buat">Buat Kunci</button>
+<div id="hasil" style="display:none">
+ <div class="out" id="kunci"></div>
+ <button id="salin">Salin Kunci</button><button class="g" id="wa">Kirim via WhatsApp</button>
+ <label>Nomor WhatsApp pembeli (opsional, untuk tombol kirim)</label><input id="hp" placeholder="contoh: 0812xxxxxxx" inputmode="tel">
+</div>
+<p class="warn" id="pesan"></p>
+<h1 style="font-size:16px;margin-top:22px">Riwayat kunci di perangkat ini</h1>
+<table id="riw"></table>
+<hr style="border-color:#30363d;margin:22px 0">
+<p class="s">Kunci rahasia dipakai dari file ini. Untuk mengganti pasangan kunci (disarankan agar hanya Anda yang memegang kunci rahasia), klik tombol berikut lalu tempel kunci publik baru ke <code>LICENSE_PUBLIC_KEY</code> di index.html. Kunci lama yang sudah dibagikan tidak berlaku lagi.</p>
+<button class="g" id="baru">Buat Pasangan Kunci Baru</button>
+<textarea id="pubBaru" rows="4" style="display:none;margin-top:10px" readonly></textarea>
+</div>
+<script>
+const BUILTIN_PRIV = {"ext": true, "kty": "EC", "x": "MrgodZMC_Sn2L10U4U-BDoo1cFYQkqhrZZoCekECeLw", "y": "E3wzfcetDZIVVcb4ecU-ztaGLuCk6sCTWfGADOgOjDU", "crv": "P-256", "d": "bJDmLScAuf5-ixTTIjyCeg9OKgAF7FphGWrxZNY-CJA"};
+function priv(){ try{ const s = localStorage.getItem("privKey"); if(s) return JSON.parse(s); }catch(e){} return BUILTIN_PRIV; }
+function b64u(buf){ let s=""; new Uint8Array(buf).forEach(b=>s+=String.fromCharCode(b)); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+const $ = id => document.getElementById(id);
+const PAKET = { T1:{n:"Gratis 1 bulan",h:0}, M1:{n:"1 bulan",h:20000}, M6:{n:"6 bulan",h:80000}, Y1:{n:"1 tahun",h:150000}, "0":{n:"Selamanya",h:0} };
+const rp = n => "Rp" + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+function expiry(){
+  const v = $("masa").value; if(v === "0") return "0";
+  const d = new Date();
+  if(v === "T1" || v === "M1") d.setMonth(d.getMonth()+1);
+  else if(v === "M6") d.setMonth(d.getMonth()+6);
+  else if(v === "Y1") d.setFullYear(d.getFullYear()+1);
+  const p = n=>String(n).padStart(2,"0");
+  return (v === "T1" ? "T" : "") + `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;
+}
+function riwayat(){ try{ return JSON.parse(localStorage.getItem("riwayatKunci")||"[]"); }catch(e){ return []; } }
+function esc(t){ return String(t).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function tampilRiwayat(){
+  const all = riwayat(), r = all.slice().reverse();
+  const total = all.reduce((a,x)=> a + (x.h || 0), 0);
+  $("riw").innerHTML = "<tr><th>Tanggal</th><th>Pembeli</th><th>Kode</th><th>Paket</th><th>Berlaku s/d</th></tr>" + (r.map(x=>{
+    const e = x.e === "0" ? "Selamanya" : x.e.replace(/^T/,"");
+    return `<tr><td>${esc(x.t)}</td><td>${esc(x.n||"-")}</td><td>${esc(x.c)}</td><td>${esc(x.p||"-")}${x.h?"<br>"+rp(x.h):""}</td><td>${esc(e)}</td></tr>`;
+  }).join("") || "<tr><td colspan=5>Belum ada.</td></tr>") + `<tr><td colspan=5><b>Total pembayaran tercatat: ${rp(total)}</b></td></tr>`;
+}
+$("buat").onclick = async ()=>{
+  $("pesan").textContent = "";
+  const kode = $("kode").value.toUpperCase().replace(/[^A-Z0-9]/g,"");
+  if(!/^[A-Z0-9]{8}$/.test(kode)){ $("pesan").textContent = "Kode permintaan harus 8 huruf/angka (contoh K7M2-QX4P)."; return; }
+  const exp = expiry();
+  const paket = PAKET[$("masa").value];
+  const nama = $("nama").value.trim();
+  if($("masa").value === "T1"){
+    const pernah = riwayat().find(x=> x.e && x.e[0] === "T" && (x.c.replace("-","") === kode || (nama && x.n && x.n.toLowerCase() === nama.toLowerCase())));
+    if(pernah && !confirm(`Kode/nama ini sudah pernah mendapat paket GRATIS (${pernah.n || pernah.c}, ${pernah.t}). Tetap buat kunci gratis lagi?`)) return;
+  }
+  const key = await crypto.subtle.importKey("jwk", priv(), {name:"ECDSA",namedCurve:"P-256"}, false, ["sign"]);
+  const sig = await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"}, key, new TextEncoder().encode(`ABSEN|${kode}|${exp}`));
+  const kunci = `${exp}.${b64u(sig)}`;
+  $("kunci").textContent = kunci; $("hasil").style.display = "block";
+  const r = riwayat(); r.push({ t:new Date().toISOString().slice(0,10), n:nama, c:kode.slice(0,4)+"-"+kode.slice(4), e:exp, p:paket.n, h:paket.h });
+  try{ localStorage.setItem("riwayatKunci", JSON.stringify(r)); }catch(e){}
+  tampilRiwayat();
+};
+$("salin").onclick = async ()=>{ try{ await navigator.clipboard.writeText($("kunci").textContent); $("pesan").textContent="Kunci disalin."; }catch(e){ $("pesan").textContent="Salin manual dari kotak di atas."; } };
+$("wa").onclick = ()=>{
+  let hp = $("hp").value.replace(/\D/g,""); if(hp.startsWith("0")) hp = "62"+hp.slice(1);
+  const teks = "Kunci aktivasi Absen Sekolah Anda (" + PAKET[$("masa").value].n + "):\n\n" + $("kunci").textContent + "\n\nTempel seluruh kunci di layar Aktivasi, lalu tekan Aktifkan.";
+  window.open((hp ? "https://wa.me/"+hp : "https://wa.me/") + "?text=" + encodeURIComponent(teks), "_blank");
+};
+$("baru").onclick = async ()=>{
+  if(!confirm("Buat pasangan kunci baru? Kunci lama yang sudah dibagikan tidak berlaku lagi untuk index.html yang memakai kunci publik baru.")) return;
+  const k = await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"}, true, ["sign","verify"]);
+  const pu = await crypto.subtle.exportKey("jwk", k.publicKey), pr = await crypto.subtle.exportKey("jwk", k.privateKey);
+  delete pu.key_ops; delete pr.key_ops;
+  try{ localStorage.setItem("privKey", JSON.stringify(pr)); }catch(e){}
+  $("pubBaru").style.display = "block"; $("pubBaru").value = JSON.stringify(pu);
+  $("pesan").textContent = "Kunci rahasia baru tersimpan di browser ini. Tempel kunci publik di atas ke LICENSE_PUBLIC_KEY pada index.html, lalu upload.";
+};
+tampilRiwayat();
+</script></body></html>
