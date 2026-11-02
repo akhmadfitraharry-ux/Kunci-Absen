@@ -13,17 +13,23 @@ table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px} td,th{
 </style></head><body><div class="box">
 <h1>Pembuat Kunci Aktivasi</h1>
 <p class="s">PRIBADI. Jangan upload file ini ke GitHub atau kirim ke pembeli. Buka langsung dari HP/komputer Anda.</p>
+<label>Tempel pesan WhatsApp dari pembeli (otomatis mengisi kolom di bawah)</label>
+<textarea id="pesanPembeli" rows="5" placeholder="Tempel pesan 'Halo, saya ingin mengaktifkan/memperpanjang aplikasi Absen Sekolah...' di sini"></textarea>
+<p class="warn" id="infoParse"></p>
 <label>Kode Permintaan dari pembeli</label>
 <input id="kode" placeholder="contoh: K7M2-QX4P" autocapitalize="characters">
 <label>Nama pembeli (catatan untuk riwayat)</label>
 <input id="nama" placeholder="contoh: SDN 1 Contoh">
 <label>Masa berlaku</label>
 <select id="masa"><option value="T1">Gratis 1 bulan (percobaan, 1 kali)</option><option value="M1">1 bulan - Rp20.000</option><option value="M6">6 bulan - Rp80.000</option><option value="Y1">1 tahun - Rp150.000</option><option value="0">Selamanya (khusus/hadiah)</option></select>
+<label>Nomor WhatsApp pembeli (untuk tombol kirim)</label>
+<input id="hp" placeholder="contoh: 0812xxxxxxx" inputmode="tel">
+<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="lunas" style="width:auto;margin:0"> <span id="lunasTxt">Bukti transfer sudah saya cek, dana masuk di DANA</span></label>
 <button id="buat">Buat Kunci</button>
+<button class="g" id="buatKirim">Buat Kunci &amp; Kirim ke WhatsApp</button>
 <div id="hasil" style="display:none">
  <div class="out" id="kunci"></div>
  <button id="salin">Salin Kunci</button><button class="g" id="wa">Kirim via WhatsApp</button>
- <label>Nomor WhatsApp pembeli (opsional, untuk tombol kirim)</label><input id="hp" placeholder="contoh: 0812xxxxxxx" inputmode="tel">
 </div>
 <p class="warn" id="pesan"></p>
 <h1 style="font-size:16px;margin-top:22px">Riwayat kunci di perangkat ini</h1>
@@ -59,8 +65,33 @@ function tampilRiwayat(){
     return `<tr><td>${esc(x.t)}</td><td>${esc(x.n||"-")}</td><td>${esc(x.c)}</td><td>${esc(x.p||"-")}${x.h?"<br>"+rp(x.h):""}</td><td>${esc(e)}</td></tr>`;
   }).join("") || "<tr><td colspan=5>Belum ada.</td></tr>") + `<tr><td colspan=5><b>Total pembayaran tercatat: ${rp(total)}</b></td></tr>`;
 }
+function parsePesan(){
+  const t = $("pesanPembeli").value; if(!t.trim()){ $("infoParse").textContent = ""; return; }
+  const found = [];
+  const mk = t.match(/Kode Permintaan\s*:\s*([A-Za-z0-9]{4})\s*-?\s*([A-Za-z0-9]{4})/i);
+  if(mk){ $("kode").value = (mk[1]+"-"+mk[2]).toUpperCase(); found.push("kode"); }
+  const mn = t.match(/^\s*Nama\s*:\s*(.+)$/im);
+  if(mn){ $("nama").value = mn[1].trim(); found.push("nama"); }
+  const mp = t.match(/^\s*Paket\s*:\s*(.+)$/im);
+  if(mp){
+    const p = mp[1].toLowerCase();
+    const v = /gratis/.test(p) ? "T1" : /1\s*tahun/.test(p) ? "Y1" : /6\s*bulan/.test(p) ? "M6" : /1\s*bulan/.test(p) ? "M1" : "";
+    if(v){ $("masa").value = v; found.push("paket"); }
+  }
+  $("infoParse").textContent = found.length ? "Terisi otomatis: " + found.join(", ") + ". Periksa lagi sebelum membuat kunci." : "Pesan tidak dikenali. Isi kolom di bawah secara manual.";
+  cekLunas();
+}
+function cekLunas(){
+  const bayar = ["M1","M6","Y1"].includes($("masa").value);
+  $("lunas").parentNode.style.display = bayar ? "flex" : "none";
+  if(!bayar) $("lunas").checked = false;
+}
+$("pesanPembeli").addEventListener("input", parsePesan);
+$("masa").addEventListener("change", cekLunas);
+cekLunas();
 $("buat").onclick = async ()=>{
   $("pesan").textContent = "";
+  if(["M1","M6","Y1"].includes($("masa").value) && !$("lunas").checked){ $("pesan").textContent = "Centang dulu: bukti transfer sudah dicek dan dana masuk."; return; }
   const kode = $("kode").value.toUpperCase().replace(/[^A-Z0-9]/g,"");
   if(!/^[A-Z0-9]{8}$/.test(kode)){ $("pesan").textContent = "Kode permintaan harus 8 huruf/angka (contoh K7M2-QX4P)."; return; }
   const exp = expiry();
@@ -77,11 +108,18 @@ $("buat").onclick = async ()=>{
   const r = riwayat(); r.push({ t:new Date().toISOString().slice(0,10), n:nama, c:kode.slice(0,4)+"-"+kode.slice(4), e:exp, p:paket.n, h:paket.h });
   try{ localStorage.setItem("riwayatKunci", JSON.stringify(r)); }catch(e){}
   tampilRiwayat();
+  return true;
+};
+$("buatKirim").onclick = async ()=>{
+  if(!$("hp").value.replace(/\D/g,"")){ $("pesan").textContent = "Isi nomor WhatsApp pembeli dulu."; return; }
+  if(await $("buat").onclick()) $("wa").onclick();
 };
 $("salin").onclick = async ()=>{ try{ await navigator.clipboard.writeText($("kunci").textContent); $("pesan").textContent="Kunci disalin."; }catch(e){ $("pesan").textContent="Salin manual dari kotak di atas."; } };
 $("wa").onclick = ()=>{
   let hp = $("hp").value.replace(/\D/g,""); if(hp.startsWith("0")) hp = "62"+hp.slice(1);
-  const teks = "Kunci aktivasi Absen Sekolah Anda (" + PAKET[$("masa").value].n + "):\n\n" + $("kunci").textContent + "\n\nTempel seluruh kunci di layar Aktivasi, lalu tekan Aktifkan.";
+  const nama = $("nama").value.trim(), e = $("kunci").textContent.split(".")[0].replace(/^T/,"");
+  const sd = e === "0" ? "selamanya" : `sampai ${e.slice(6)}-${e.slice(4,6)}-${e.slice(0,4)}`;
+  const teks = `Halo${nama ? " " + nama : ""}, terima kasih. ${$("masa").value==="T1" ? "Berikut kunci percobaan gratis" : "Pembayaran sudah kami terima. Berikut kunci aktivasi"} Absen Sekolah.\nPaket: ${PAKET[$("masa").value].n}\nBerlaku ${sd}\n\nKunci:\n` + $("kunci").textContent + "\n\nCara pakai: salin seluruh kunci di atas, tempel di layar Aktivasi (atau Pengaturan > Perpanjang / Ganti Kunci Lisensi), lalu tekan Aktifkan.";
   window.open((hp ? "https://wa.me/"+hp : "https://wa.me/") + "?text=" + encodeURIComponent(teks), "_blank");
 };
 $("baru").onclick = async ()=>{
