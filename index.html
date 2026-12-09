@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pembuat Kunci Absen Sekolah (PRIBADI)</title>
+<title>Pembuat Kunci</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0d1117">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:16px;}
 .box{max-width:640px;margin:0 auto;background:#161b22;border-radius:14px;padding:20px;}
@@ -12,6 +17,13 @@ button.g{background:#444} .out{word-break:break-all;font-family:monospace;font-s
 table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px} td,th{border-bottom:1px solid #30363d;padding:6px;text-align:left;vertical-align:top} .warn{color:#f0883e;font-size:12.5px}
 </style></head><body><div class="box">
 <h1>Pembuat Kunci Aktivasi</h1>
+<div id="setupKey" style="display:none">
+<label>Kunci rahasia (tempel sekali saja, tersimpan di HP ini)</label>
+<textarea id="privIn" rows="5" placeholder='Tempel isi KUNCI-RAHASIA.txt di sini'></textarea>
+<button id="privSave">Simpan Kunci Rahasia</button>
+<p class="warn" id="privMsg"></p>
+</div>
+<div id="mainUi">
 <p class="s">PRIBADI. Jangan upload file ini ke GitHub atau kirim ke pembeli. Buka langsung dari HP/komputer Anda.</p>
 <label>Tempel pesan WhatsApp dari pembeli (otomatis mengisi kolom di bawah)</label>
 <textarea id="pesanPembeli" rows="5" placeholder="Tempel pesan 'Halo, saya ingin mengaktifkan/memperpanjang aplikasi Absen Sekolah...' di sini"></textarea>
@@ -39,8 +51,9 @@ table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px} td,th{
 <button class="g" id="baru">Buat Pasangan Kunci Baru</button>
 <textarea id="pubBaru" rows="4" style="display:none;margin-top:10px" readonly></textarea>
 </div>
+</div>
 <script>
-const BUILTIN_PRIV = {"ext": true, "kty": "EC", "x": "MrgodZMC_Sn2L10U4U-BDoo1cFYQkqhrZZoCekECeLw", "y": "E3wzfcetDZIVVcb4ecU-ztaGLuCk6sCTWfGADOgOjDU", "crv": "P-256", "d": "bJDmLScAuf5-ixTTIjyCeg9OKgAF7FphGWrxZNY-CJA"};
+const BUILTIN_PRIV = null;
 function priv(){ try{ const s = localStorage.getItem("privKey"); if(s) return JSON.parse(s); }catch(e){} return BUILTIN_PRIV; }
 function b64u(buf){ let s=""; new Uint8Array(buf).forEach(b=>s+=String.fromCharCode(b)); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
 const $ = id => document.getElementById(id);
@@ -131,5 +144,22 @@ $("baru").onclick = async ()=>{
   $("pubBaru").style.display = "block"; $("pubBaru").value = JSON.stringify(pu);
   $("pesan").textContent = "Kunci rahasia baru tersimpan di browser ini. Tempel kunci publik di atas ke LICENSE_PUBLIC_KEY pada index.html, lalu upload.";
 };
+function cekKunci(){
+  const ada = !!priv();
+  $("setupKey").style.display = ada ? "none" : "block";
+  $("mainUi").style.display = ada ? "block" : "none";
+}
+$("privSave").onclick = async ()=>{
+  try{
+    const k = JSON.parse($("privIn").value.trim());
+    if(k.kty !== "EC" || k.crv !== "P-256" || !k.d) throw 0;
+    const key = await crypto.subtle.importKey("jwk", k, {name:"ECDSA",namedCurve:"P-256"}, false, ["sign"]);
+    await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"}, key, new Uint8Array([1]));
+    localStorage.setItem("privKey", JSON.stringify(k));
+    $("privIn").value = ""; cekKunci();
+  }catch(e){ $("privMsg").textContent = "Kunci tidak valid. Salin seluruh isi KUNCI-RAHASIA.txt."; }
+};
+cekKunci();
 tampilRiwayat();
+if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script></body></html>
