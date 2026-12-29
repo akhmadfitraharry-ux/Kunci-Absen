@@ -1,0 +1,22 @@
+# Menjaga proyek Supabase gratis tetap aktif (tidak dijeda karena sepi).
+# Jalan otomatis tiap hari. Isi URL dan KEY di bawah (sama seperti supabase-config.js).
+name: Jaga Supabase Tetap Aktif
+on:
+  schedule:
+    - cron: "0 3 * * *"   # tiap hari 03.00 UTC (11.00 WITA)
+  workflow_dispatch:       # bisa dijalankan manual dari tab Actions
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Panggil ping()
+        env:
+          URL: "https://atrdlebyiibxuhhmxdui.supabase.co"
+          KEY: "sb_publishable_ol5q5hT7h9j1XnflzI3r2w_ym0xz00s"
+        run: |
+          URL="${URL%/}"
+          if [[ "$KEY" == sb_* ]]; then
+            curl -fsS -X POST "$URL/rest/v1/rpc/ping" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}'
+          else
+            curl -fsS -X POST "$URL/rest/v1/rpc/ping" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{}'
+          fi
